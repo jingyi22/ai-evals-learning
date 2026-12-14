@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 评测研习社 · 从 0 学 Evals</title>
+<meta name="description" content="用多邻国式的方式学 AI 评测：单元知识卡 + 自测题 + 错题本 + 间隔重复闪卡">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div id="app">
+  <header id="topbar">
+    <div class="brand">🧪 <span>AI 评测研习社</span></div>
+    <div class="tb-stats">
+      <span class="tb" title="经验值">⭐ <b id="tbXp">0</b></span>
+      <span class="tb" title="连续学习天数">🔥 <b id="tbStreak">0</b></span>
+      <span class="tb" title="红心">❤️ <b id="tbHearts">5</b></span>
+    </div>
+  </header>
+
+  <main id="main"></main>
+
+  <nav id="tabbar">
+    <button data-tab="path" class="on"><span class="tab-ico">🧭</span><span>学习</span></button>
+    <button data-tab="review"><span class="tab-ico">🔁</span><span>复习</span></button>
+    <button data-tab="glossary"><span class="tab-ico">📖</span><span>术语</span></button>
+    <button data-tab="profile"><span class="tab-ico">👤</span><span>我的</span></button>
+  </nav>
+</div>
+
+<div id="player" class="hidden"></div>
+<div id="modal" class="hidden"></div>
+<div id="toast"></div>
+
+<script src="js/core.js"></script>
+<script src="js/player.js"></script>
+<script src="js/views.js"></script>
+
+<!-- 课程内容：每单元一个文件，按单元号排序加载 -->
+<script src="data/u01.js"></script>
+<script src="data/u02.js"></script>
+<script src="data/u03.js"></script>
+<script src="data/u04.js"></script>
+<script src="data/u05.js"></script>
+<script src="data/u06.js"></script>
+<script src="data/u07.js"></script>
+<script src="data/u08.js"></script>
+<script src="data/u09.js"></script>
+<script src="data/u10.js"></script>
+<script src="data/u11.js"></script>
+<script src="data/u12.js"></script>
+<script src="data/u13.js"></script>
+
+</body>
+</html>
