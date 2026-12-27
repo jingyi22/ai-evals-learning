@@ -335,6 +335,73 @@ body.playing #tabbar { display: none; }
 }
 #toast.show { opacity: .96; transform: translate(-50%, 0); }
 
+/* ---------- 单元总结 / 知识脑图 ---------- */
+.unit-btns { display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.resume-bar { border: 2px solid var(--green); border-radius: 18px; padding: 14px 16px; margin-bottom: 16px; background: #f1fbe6; }
+.rb-t { font-weight: 800; font-size: 16px; }
+.rb-s { font-size: 13px; font-weight: 700; color: var(--ink-soft); margin: 4px 0 10px; }
+.modal-box.wide { max-width: 760px; }
+.us-en { font-size: 13px; font-weight: 700; color: var(--ink-soft); margin: -4px 0 10px; }
+.mm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.mm-head .uc-sec-h { margin-bottom: 0; }
+.mm-scroll { max-height: 58vh; overflow: auto; padding: 12px 10px; -webkit-overflow-scrolling: touch; border: 2px solid var(--line); border-radius: 16px; background: var(--bg-soft); }
+.mm { position: relative; margin: 0 auto; }
+.mm-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.mm-line { fill: none; opacity: .5; stroke-linecap: round; }
+.mm-node {
+  position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left;
+  padding: 7px 10px; border-radius: 12px; border: 2px solid var(--line); border-bottom-width: 4px;
+  background: var(--card); color: var(--ink); font-size: 13px; line-height: 1.35; font-weight: 700;
+}
+.mm-node:hover { border-color: var(--c); }
+.mm-root { background: var(--c); border-color: var(--cd); color: #fff; text-align: center; font-size: 14px; }
+.mm-root b { font-size: 12px; opacity: .9; letter-spacing: .5px; }
+.mm-lesson { border-color: var(--c); border-left-width: 6px; }
+.mm-lesson.done { background: var(--bg-soft); }
+.mm-l-title { font-weight: 800; }
+.mm-l-meta { font-size: 11px; font-weight: 700; color: var(--ink-faint); }
+.mm-tag { font-size: 10.5px; font-weight: 800; color: var(--cd); }
+/* 知识卡节点压成单行：标签在前、标题省略号，完整标题见悬停提示和卡片详情 */
+.mm-leaf { flex-direction: row; align-items: center; gap: 6px; padding: 5px 9px; }
+.mm-leaf .mm-tag { flex: none; max-width: 42%; padding: 1px 5px; border-radius: 6px; background: var(--bg-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-leaf-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-hint { font-size: 12px; font-weight: 700; color: var(--ink-faint); margin-top: 8px; }
+
+/* ---------- 收藏 / 笔记 / 小工具按钮 ---------- */
+.card-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.tool { border: 2px solid var(--line); border-radius: 99px; padding: 6px 12px; font-size: 13px; font-weight: 800; color: var(--ink-soft); background: var(--card); }
+.tool:hover { border-color: var(--blue); color: var(--blue-dark); }
+.tool.on { border-color: var(--yellow-dark); color: #8a6a00; background: #fffbeb; }
+.tool.mini { padding: 2px 8px; font-size: 12px; }
+.note-show { margin-top: 12px; border-radius: 12px; padding: 10px 12px; background: #fffbeb; border: 2px solid #ffe08a; font-size: 14px; line-height: 1.6; color: #6b4d00; }
+.note-show b { display: block; font-size: 12px; margin-bottom: 2px; }
+.note-show span { white-space: pre-wrap; }
+.note-input {
+  width: 100%; min-height: 120px; border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px;
+  font-family: inherit; font-size: 15px; font-weight: 600; color: var(--ink); background: var(--bg-soft); resize: vertical; outline: none;
+}
+.note-input:focus { border-color: var(--blue); background: var(--bg); }
+.note-count { text-align: right; font-size: 12px; font-weight: 700; color: var(--ink-faint); margin-top: 4px; }
+.fb-note { margin-top: 6px; font-size: 13px; font-weight: 700; opacity: .85; }
+.flash-tools { display: flex; justify-content: flex-end; gap: 8px; max-width: 440px; width: 100%; margin: 0 auto 10px; }
+.flash { display: block; }
+.term-en { font-style: normal; font-size: 14px; font-weight: 700; color: var(--ink-faint); }
+
+/* ---------- 检索结果 ---------- */
+.sr-item { border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+.sr-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.sr-kind { flex: none; font-size: 11px; font-weight: 800; border-radius: 99px; padding: 2px 8px; background: var(--bg-soft); color: var(--ink-soft); }
+.sr-kind.term { background: #f3e8ff; color: var(--purple-dark); }
+.sr-kind.card { background: #ddf4ff; color: var(--blue-dark); }
+.sr-kind.q { background: #fff1d6; color: #8a5a00; }
+.sr-unit { font-size: 12px; font-weight: 700; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-title { font-weight: 800; font-size: 15px; line-height: 1.45; }
+.sr-title i { font-style: normal; font-weight: 700; color: var(--ink-faint); font-size: 13px; margin-left: 4px; }
+.sr-text { font-size: 14px; color: var(--ink-soft); line-height: 1.6; margin-top: 4px; }
+.sr-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+mark { background: #ffe98a; color: inherit; border-radius: 4px; padding: 0 2px; }
+.g-tools { float: right; display: inline-flex; gap: 6px; margin-left: 8px; }
+
 /* ---------- 小屏适配 ---------- */
 @media (max-width: 480px) {
   #main { padding: 14px 12px 92px; }
@@ -366,4 +433,23 @@ body.playing #tabbar { display: none; }
   #tabbar button.on { background: #12384a; border-color: #184a63; }
   .g-badge.ok { background: #17380c; }
   .modal-box { background: #1b1e22; }
+  .resume-bar { background: #17380c; }
+  .mm-lesson.done { background: #23272c; }
+  .note-show { background: #2e2608; border-color: #6b5508; color: #f3df9b; }
+  .tool.on { background: #2a2405; color: #f3df9b; }
+  .sr-kind.term { background: #2a1a3a; }
+  .sr-kind.card { background: #12384a; }
+  .sr-kind.q { background: #3a2a08; color: #f3df9b; }
+  mark { background: #6b5508; color: #fff; }
+}
+
+/* ---------- 无障碍：键盘焦点 / 减少动效 ---------- */
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

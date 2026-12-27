@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AI 评测研习社 · 从 0 学 Evals</title>
 <meta name="description" content="用多邻国式的方式学 AI 评测：单元知识卡 + 自测题 + 错题本 + 间隔重复闪卡">
+<meta name="theme-color" content="#58cc02">
+<title>AI 评测研习社 · 从 0 学 Evals</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -15,27 +19,29 @@
     <div class="tb-stats">
       <span class="tb" title="经验值">⭐ <b id="tbXp">0</b></span>
       <span class="tb" title="连续学习天数">🔥 <b id="tbStreak">0</b></span>
-      <span class="tb" title="红心">❤️ <b id="tbHearts">5</b></span>
+      <span class="tb" title="红心">❤️ <b id="tbHearts">∞</b></span>
     </div>
   </header>
 
   <main id="main"></main>
 
-  <nav id="tabbar">
+  <nav id="tabbar" aria-label="主导航">
     <button data-tab="path" class="on"><span class="tab-ico">🧭</span><span>学习</span></button>
     <button data-tab="review"><span class="tab-ico">🔁</span><span>复习</span></button>
-    <button data-tab="glossary"><span class="tab-ico">📖</span><span>术语</span></button>
+    <button data-tab="glossary"><span class="tab-ico">🔍</span><span>检索</span></button>
     <button data-tab="profile"><span class="tab-ico">👤</span><span>我的</span></button>
   </nav>
 </div>
 
 <div id="player" class="hidden"></div>
 <div id="modal" class="hidden"></div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/core.js"></script>
+<script src="js/mindmap.js"></script>
 <script src="js/player.js"></script>
 <script src="js/views.js"></script>
+<script src="js/pwa.js"></script>
 
 <!-- 课程内容：每单元一个文件，按单元号排序加载 -->
 <script src="data/u01.js"></script>

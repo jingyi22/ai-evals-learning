@@ -1,13 +1,17 @@
-/* core.js — 状态、存储、进度、错题与闪卡调度 */
+/* core.js — 状态、存储、进度、题目间隔重复、闪卡调度、收藏与笔记 */
 (function () {
   'use strict';
 
   var KEY = 'evals-duo-state-v1';
+  var SESSION_KEY = 'evals-duo-session-v1';
   var UNITS = (window.EVALS_UNITS = window.EVALS_UNITS || []);
   var HEARTS_MAX = 5;
   var HEART_REGEN_MS = 10 * 60 * 1000;
   // 闪卡间隔：10 分钟 / 1 天 / 3 天 / 7 天 / 21 天
   var CARD_INTERVALS = [10 * 60 * 1000, 24 * 3600 * 1000, 3 * 24 * 3600 * 1000, 7 * 24 * 3600 * 1000, 21 * 24 * 3600 * 1000];
+  // 错题间隔：答错后第 1、3、7 天各重练一次，连续答对 3 次才移出错题本
+  var Q_INTERVALS = [1, 3, 7];
+  var DAY_MS = 24 * 3600 * 1000;
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function dateStr(d) { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -17,6 +21,13 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function plain(s) {
+    return String(s == null ? '' : s)
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ').trim();
+  }
   function shuffle(arr) {
     var a = arr.slice(), i, j, t;
     for (i = a.length - 1; i > 0; i--) {
@@ -25,6 +36,10 @@
     }
     return a;
   }
+  function num(v, dflt) { v = Number(v); return isFinite(v) && v >= 0 ? Math.floor(v) : dflt; }
+  function clamp01(v) { v = Number(v); return isFinite(v) ? Math.min(1, Math.max(0, v)) : 0; }
+  function isObj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
+  function dayStart(n) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + (n || 0)); return d.getTime(); }
 
   function defaultState() {
     return {
@@ -38,13 +53,98 @@
       todayXp: 0,
       todayDate: dateStr(),
       lessons: {},      // lessonId -> {done, best, attempts, perfect, at}
-      mistakes: [],     // {key, lessonId, idx, count, at}
+      q: {},            // "lessonId#idx" -> {lvl, due, wrong, att, last}；lvl >= 0 表示还在错题队列
       cards: {},        // cardId -> {level, due, seen}
-      settings: { sound: true, hearts: true, unlockAll: false, autoNext: false },
+      marks: {},        // 收藏 id -> true
+      notes: {},        // 笔记 id -> 文本
+      unlocked: {},     // 手动放行的单元 id -> true
+      summarized: {},   // 已自动弹出过单元总结的单元 id -> true
+      settings: { sound: true, hearts: false, unlockAll: false, autoNext: false },
       stats: { correct: 0, wrong: 0, sessions: 0, reviews: 0, bestStreak: 0 },
       achievements: {},
-      hadMistake: false
+      hadMistake: false,
+      heartsOff: true    // 红心「默认关闭」这件事已经落实到这份存档上
     };
+  }
+
+  /* ---------- 存档规范化：加载与导入共用 ---------- */
+  function normalize(s) {
+    var d = defaultState(), out = {};
+    // 保留未知字段：以后新版本写入的数据不会被旧版本抹掉
+    Object.keys(s).forEach(function (k) { out[k] = s[k]; });
+
+    out.v = 1;
+    ['xp', 'streak', 'hearts', 'heartsAt', 'dailyGoal', 'todayXp'].forEach(function (k) { out[k] = num(s[k], d[k]); });
+    out.hearts = Math.min(HEARTS_MAX, out.hearts);
+    out.dailyGoal = Math.min(500, Math.max(10, out.dailyGoal));
+    out.lastActive = typeof s.lastActive === 'string' ? s.lastActive : null;
+    out.todayDate = typeof s.todayDate === 'string' ? s.todayDate : d.todayDate;
+
+    out.lessons = {};
+    if (isObj(s.lessons)) {
+      Object.keys(s.lessons).forEach(function (id) {
+        var r = s.lessons[id];
+        if (!isObj(r)) return;
+        out.lessons[id] = { done: !!r.done, best: clamp01(r.best), attempts: num(r.attempts, 0), perfect: !!r.perfect, at: num(r.at, 0) };
+      });
+    }
+
+    out.q = {};
+    if (isObj(s.q)) {
+      Object.keys(s.q).forEach(function (key) {
+        var e = s.q[key];
+        if (!isObj(e)) return;
+        var lvl = num(e.lvl, -1);
+        out.q[key] = { lvl: lvl >= Q_INTERVALS.length ? -1 : lvl, due: num(e.due, 0), wrong: num(e.wrong, 0), att: num(e.att, 0), last: num(e.last, 0) };
+      });
+    }
+    // 旧版存档：错题记在 mistakes 数组里，这里迁到 q
+    if (Array.isArray(s.mistakes)) {
+      s.mistakes.forEach(function (m) {
+        if (!isObj(m) || typeof m.key !== 'string' || out.q[m.key]) return;
+        out.q[m.key] = { lvl: 0, due: dayStart(Q_INTERVALS[0]), wrong: num(m.count, 1), att: num(m.count, 1), last: num(m.at, 0) };
+      });
+    }
+    delete out.mistakes;
+
+    out.cards = {};
+    if (isObj(s.cards)) {
+      Object.keys(s.cards).forEach(function (id) {
+        var c = s.cards[id];
+        if (!isObj(c)) return;
+        out.cards[id] = { level: Math.min(CARD_INTERVALS.length - 1, num(c.level, -1)), due: num(c.due, 0), seen: num(c.seen, 0) };
+      });
+    }
+
+    out.marks = {};
+    if (isObj(s.marks)) Object.keys(s.marks).forEach(function (id) { if (s.marks[id]) out.marks[id] = true; });
+    out.notes = {};
+    if (isObj(s.notes)) {
+      Object.keys(s.notes).forEach(function (id) {
+        if (typeof s.notes[id] === 'string' && s.notes[id].trim()) out.notes[id] = s.notes[id].slice(0, 2000);
+      });
+    }
+    out.unlocked = {};
+    if (isObj(s.unlocked)) Object.keys(s.unlocked).forEach(function (id) { if (s.unlocked[id]) out.unlocked[id] = true; });
+    out.summarized = {};
+    if (isObj(s.summarized)) Object.keys(s.summarized).forEach(function (id) { if (s.summarized[id]) out.summarized[id] = true; });
+
+    out.settings = {};
+    Object.keys(d.settings).forEach(function (k) { out.settings[k] = typeof (isObj(s.settings) ? s.settings[k] : null) === 'boolean' ? s.settings[k] : d.settings[k]; });
+    // 老版本里红心是强制开启的：一次性改成默认关闭，并让界面提示一次；之后用户在设置里的选择照常生效
+    if (!s.heartsOff) {
+      out.heartsNote = out.settings.hearts || s.heartsNote === true;
+      out.settings.hearts = false;
+    }
+    out.heartsOff = true;
+    out.stats = {};
+    Object.keys(d.stats).forEach(function (k) { out.stats[k] = num(isObj(s.stats) ? s.stats[k] : null, d.stats[k]); });
+    out.achievements = {};
+    if (isObj(s.achievements)) {
+      Object.keys(s.achievements).forEach(function (id) { if (s.achievements[id]) out.achievements[id] = num(s.achievements[id], Date.now()); });
+    }
+    out.hadMistake = !!s.hadMistake || Object.keys(out.q).some(function (k) { return out.q[k].wrong > 0; });
+    return out;
   }
 
   // 托管环境（浏览器沙箱）里 localStorage 不可用：探测一次，供界面提示用
@@ -56,23 +156,39 @@
     } catch (e) { return false; }
   })();
 
-  var S = (function load() {
+  var S = defaultState();
+  (function load() {
     try {
       var raw = window.localStorage.getItem(KEY);
       if (raw) {
         var s = JSON.parse(raw);
-        var d = defaultState();
-        for (var k in d) if (!(k in s)) s[k] = d[k];
-        for (var k2 in d.settings) if (!(k2 in s.settings)) s.settings[k2] = d.settings[k2];
-        for (var k3 in d.stats) if (!(k3 in s.stats)) s.stats[k3] = d.stats[k3];
-        return s;
+        if (isObj(s)) {
+          S = normalize(s);
+          if (!s.heartsOff) save(); // 老存档迁移后立刻落盘，免得刷新一次提示一次
+        }
       }
-    } catch (e) { /* 存储不可用时退化为内存状态 */ }
-    return defaultState();
+    } catch (e) { /* 存档损坏或存储不可用时退化为全新状态 */ }
   })();
 
   function save() {
     try { window.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- 进行中的课时（断点续学，单独存一份，不进进度导出） ---------- */
+  function saveSession(obj) {
+    try { window.localStorage.setItem(SESSION_KEY, JSON.stringify(obj)); } catch (e) { /* ignore */ }
+  }
+  function loadSession() {
+    try {
+      var raw = window.localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!isObj(o) || !Array.isArray(o.steps) || !o.steps.length) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function clearSession() {
+    try { window.localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
   }
 
   /* ---------- 每日滚动 ---------- */
@@ -126,13 +242,16 @@
     ls.forEach(function (l) { if (lessonDone(l.id)) done++; });
     return { done: done, total: ls.length, pct: ls.length ? done / ls.length : 0 };
   }
+  function unitComplete(u) { var p = unitProgress(u); return p.total > 0 && p.done === p.total; }
+  function nextUnit(u) { var us = unitsSorted(), i = us.indexOf(u); return i >= 0 && us[i + 1] ? us[i + 1] : null; }
   function unitUnlocked(u) {
     var us = unitsSorted(), i = us.indexOf(u);
     if (i <= 0) return true;
-    if (S.settings.unlockAll) return true;
+    if (S.settings.unlockAll || S.unlocked[u.id]) return true;
     var prev = us[i - 1];
     return unitProgress(prev).done === prev.lessons.length;
   }
+  function unlockUnit(id) { S.unlocked[id] = true; save(); }
   function lessonState(u, idx) {
     if (!unitUnlocked(u)) return 'locked';
     if (lessonDone(u.lessons[idx].id)) return 'done';
@@ -141,7 +260,7 @@
   }
   function allDone() {
     var us = unitsSorted();
-    return us.length > 0 && us.every(function (u) { return unitProgress(u).done === u.lessons.length; });
+    return us.length > 0 && us.every(function (u) { return unitComplete(u); });
   }
 
   /* ---------- XP / 红心 / 连续天数 ---------- */
@@ -175,31 +294,75 @@
   }
   function heartsEmpty() { return S.settings.hearts && S.hearts <= 0; }
 
-  /* ---------- 答题记录 ---------- */
+  /* ---------- 答题记录与题目间隔重复 ---------- */
+  function mistakeKey(lessonId, idx) { return lessonId + '#' + idx; }
+  function parseKey(key) {
+    var p = key.lastIndexOf('#');
+    return p < 0 ? null : { lessonId: key.slice(0, p), idx: +key.slice(p + 1) };
+  }
+  // 返回 {changed, graduated}：到期重练答对才算进度；没到期只是练习，不推进
   function recordAnswer(lessonId, idx, correct, opts) {
     if (correct) S.stats.correct++; else S.stats.wrong++;
-    if (!correct) addMistake(lessonId, idx);
-    else if (opts && opts.review) removeMistake(lessonId, idx);
+    var key = mistakeKey(lessonId, idx);
+    var e = S.q[key] || { lvl: -1, due: 0, wrong: 0, att: 0, last: 0 };
+    var changed = false, graduated = false;
+    e.att = (e.att || 0) + 1;
+    e.last = Date.now();
+    if (!correct) {
+      e.lvl = 0; e.wrong = (e.wrong || 0) + 1; e.due = dayStart(Q_INTERVALS[0]);
+      S.hadMistake = true;
+      changed = true;
+    } else if (opts && opts.review && e.lvl >= 0 && e.lvl < Q_INTERVALS.length && e.due <= Date.now()) {
+      e.lvl++;
+      if (e.lvl >= Q_INTERVALS.length) { e.lvl = -1; e.due = 0; graduated = true; }
+      else e.due = dayStart(Q_INTERVALS[e.lvl]);
+      changed = true;
+    }
+    S.q[key] = e;
     save();
+    return { changed: changed, graduated: graduated, lvl: e.lvl };
   }
-  function mistakeKey(lessonId, idx) { return lessonId + '#' + idx; }
-  function addMistake(lessonId, idx) {
-    var key = mistakeKey(lessonId, idx);
-    var m = null;
-    for (var i = 0; i < S.mistakes.length; i++) if (S.mistakes[i].key === key) m = S.mistakes[i];
-    if (m) { m.count++; m.at = Date.now(); }
-    else S.mistakes.push({ key: key, lessonId: lessonId, idx: idx, count: 1, at: Date.now() });
-    S.hadMistake = true;
-  }
-  function removeMistake(lessonId, idx) {
-    var key = mistakeKey(lessonId, idx);
-    S.mistakes = S.mistakes.filter(function (m) { return m.key !== key; });
-  }
+  function qState(lessonId, idx) { return S.q[mistakeKey(lessonId, idx)] || null; }
   function mistakeRefs() {
-    return S.mistakes
-      .map(function (m) { var r = stepRef(m.lessonId, m.idx); return r ? Object.assign({ count: m.count }, r) : null; })
-      .filter(Boolean)
-      .sort(function (a, b) { return a.unit.num - b.unit.num || a.idx - b.idx; });
+    var out = [];
+    Object.keys(S.q).forEach(function (key) {
+      var e = S.q[key];
+      if (!e || e.lvl < 0) return;
+      var p = parseKey(key), r = p && stepRef(p.lessonId, p.idx);
+      if (r) out.push(Object.assign({ key: key, count: e.wrong || 1, lvl: e.lvl, due: e.due }, r));
+    });
+    return out.sort(function (a, b) { return a.due - b.due || a.unit.num - b.unit.num || a.idx - b.idx; });
+  }
+  function dueQuestionRefs() {
+    var now = Date.now();
+    return mistakeRefs().filter(function (r) { return r.due <= now; });
+  }
+  // 综合测验：从未做过、久未做过的题优先；同一天做过的题内部随机
+  function challengeRefs(n) {
+    var pool = [];
+    unitsSorted().forEach(function (u) {
+      if (unitProgress(u).done === 0) return;
+      (u.lessons || []).forEach(function (l) {
+        l.steps.forEach(function (s, i) {
+          if (s.type === 'card') return;
+          var e = S.q[l.id + '#' + i];
+          pool.push({ lessonId: l.id, idx: i, bucket: e && e.last ? Math.floor(e.last / DAY_MS) : 0 });
+        });
+      });
+    });
+    pool = shuffle(pool);
+    pool.sort(function (a, b) { return a.bucket - b.bucket; });
+    return pool.slice(0, n || 10);
+  }
+  function unitStats(u) {
+    var att = 0, wrong = 0;
+    (u.lessons || []).forEach(function (l) {
+      l.steps.forEach(function (s, i) {
+        var e = S.q[l.id + '#' + i];
+        if (e) { att += e.att || 0; wrong += e.wrong || 0; }
+      });
+    });
+    return { att: att, wrong: wrong, acc: att ? 1 - wrong / att : null };
   }
 
   /* ---------- 完成一节课 ---------- */
@@ -262,6 +425,67 @@
     return allGlossary().filter(function (g) { return cardState(g.id).level >= 3; }).length;
   }
 
+  /* ---------- 收藏与笔记 ---------- */
+  function isMarked(id) { return !!S.marks[id]; }
+  function toggleMark(id) {
+    if (S.marks[id]) delete S.marks[id]; else S.marks[id] = true;
+    save();
+    return !!S.marks[id];
+  }
+  function getNote(id) { return S.notes[id] || ''; }
+  function setNote(id, text) {
+    text = String(text == null ? '' : text).trim().slice(0, 2000);
+    if (text) S.notes[id] = text; else delete S.notes[id];
+    save();
+  }
+  function markedItems() {
+    var out = [];
+    Object.keys(S.marks).forEach(function (id) {
+      var p = id.split(':');
+      if (p[0] === 'card') {
+        var k = parseKey(p.slice(1).join(':')), r = k && stepRef(k.lessonId, k.idx);
+        if (r && r.step.type === 'card') {
+          out.push({ id: id, kind: 'card', title: r.step.title, text: plain(r.step.body || ''), unit: r.unit, lesson: r.lesson, idx: k.idx });
+        }
+      } else if (p[0] === 'term') {
+        var u = unitById(p[1]), t = p.slice(2).join(':');
+        var g = u && (u.glossary || []).filter(function (x) { return x.t === t; })[0];
+        if (g) out.push({ id: id, kind: 'term', title: g.t, text: g.d, unit: u, g: g });
+      }
+    });
+    return out;
+  }
+  // Anki 导入格式（制表符分隔，可含 HTML）：术语 + 收藏的知识卡
+  function ankiTsv() {
+    var rows = [];
+    function cell(s) { return plain(s).replace(/\t/g, ' '); }
+    unitsSorted().forEach(function (u) {
+      (u.glossary || []).forEach(function (g) {
+        rows.push([
+          '<b>' + cell(g.t) + '</b>' + (g.en ? '<br><i>' + cell(g.en) + '</i>' : ''),
+          cell(g.d) + '<br><small>单元 ' + u.num + ' · ' + cell(u.title) + '</small>',
+          'evals u' + pad(u.num)
+        ].join('\t'));
+      });
+    });
+    markedItems().forEach(function (m) {
+      if (m.kind !== 'card') return;
+      var s = m.lesson.steps[m.idx];
+      var back = [
+        plain(s.body),
+        (s.bullets || []).map(plain).join('<br>'),
+        s.tip ? '<b>口诀：</b>' + plain(s.tip) : '',
+        s.warn ? '<b>注意：</b>' + plain(s.warn) : ''
+      ].filter(Boolean).join('<br>');
+      rows.push([
+        '<b>' + cell(s.title) + '</b>',
+        back + '<br><small>单元 ' + m.unit.num + ' · ' + cell(m.lesson.title) + '</small>',
+        'evals card u' + pad(m.unit.num)
+      ].join('\t'));
+    });
+    return rows.join('\n');
+  }
+
   /* ---------- 成就 ---------- */
   var ACHIEVEMENTS = [
     { id: 'first', icon: '🐣', name: '初试啼声', desc: '完成第一节课', test: function () { return Object.keys(S.lessons).length > 0; } },
@@ -270,10 +494,10 @@
     { id: 'streak7', icon: '🏔️', name: '一周坚持', desc: '连续学习 7 天', test: function () { return S.streak >= 7; } },
     { id: 'xp500', icon: '⭐', name: '小有积累', desc: '累计 500 XP', test: function () { return S.xp >= 500; } },
     { id: 'xp1500', icon: '🌟', name: '评测熟手', desc: '累计 1500 XP', test: function () { return S.xp >= 1500; } },
-    { id: 'unit5', icon: '🧭', name: '走过半程', desc: '完成 5 个单元', test: function () { return unitsSorted().filter(function (u) { return unitProgress(u).done === u.lessons.length; }).length >= 5; } },
+    { id: 'unit5', icon: '🧭', name: '走过半程', desc: '完成 5 个单元', test: function () { return unitsSorted().filter(unitComplete).length >= 5; } },
     { id: 'all', icon: '👑', name: '全部通关', desc: '完成所有单元', test: function () { return allDone(); } },
     { id: 'review10', icon: '🔁', name: '勤于复习', desc: '完成 10 次复习或测验', test: function () { return S.stats.reviews >= 10; } },
-    { id: 'clean', icon: '🧹', name: '错题清零', desc: '把错题本清空', test: function () { return S.hadMistake && S.mistakes.length === 0; } },
+    { id: 'clean', icon: '🧹', name: '错题清零', desc: '把错题本清空', test: function () { return S.hadMistake && mistakeRefs().length === 0; } },
     { id: 'cards50', icon: '🗂️', name: '术语达人', desc: '掌握 50 张闪卡', test: function () { return masteredCards() >= 50; } }
   ];
   function checkAchievements() {
@@ -294,15 +518,16 @@
   /* ---------- 导出 / 导入 / 重置 ---------- */
   function exportState() { return JSON.stringify(S, null, 2); }
   function importState(raw) {
-    var s = JSON.parse(raw);
-    if (!s || typeof s !== 'object' || !s.lessons) throw new Error('不是有效的进度文件');
-    var d = defaultState();
-    for (var k in d) if (!(k in s)) s[k] = d[k];
-    S = s;
+    var s;
+    try { s = JSON.parse(raw); } catch (e) { throw new Error('不是有效的 JSON 文件'); }
+    if (!isObj(s)) throw new Error('不是有效的进度文件');
+    if (!isObj(s.lessons)) throw new Error('进度文件缺少 lessons 字段');
+    S = normalize(s);
+    clearSession();
     rollDaily();
     save();
   }
-  function resetState() { S = defaultState(); save(); }
+  function resetState() { S = defaultState(); clearSession(); save(); }
 
   rollDaily();
 
@@ -311,9 +536,11 @@
     save: save,
     storageOk: function () { return STORE_OK; },
     esc: esc,
+    plain: plain,
     shuffle: shuffle,
     dateStr: dateStr,
     HEARTS_MAX: HEARTS_MAX,
+    Q_INTERVALS: Q_INTERVALS,
     units: unitsSorted,
     unitById: unitById,
     lessonById: lessonById,
@@ -321,7 +548,10 @@
     allGlossary: allGlossary,
     lessonDone: lessonDone,
     unitProgress: unitProgress,
+    unitComplete: unitComplete,
+    nextUnit: nextUnit,
     unitUnlocked: unitUnlocked,
+    unlockUnit: unlockUnit,
     lessonState: lessonState,
     allDone: allDone,
     addXp: addXp,
@@ -330,9 +560,11 @@
     refillHearts: refillHearts,
     heartsEmpty: heartsEmpty,
     recordAnswer: recordAnswer,
-    addMistake: addMistake,
-    removeMistake: removeMistake,
+    qState: qState,
     mistakeRefs: mistakeRefs,
+    dueQuestionRefs: dueQuestionRefs,
+    challengeRefs: challengeRefs,
+    unitStats: unitStats,
     finishLesson: finishLesson,
     finishReview: finishReview,
     cardState: cardState,
@@ -340,6 +572,15 @@
     newCards: newCards,
     gradeCard: gradeCard,
     masteredCards: masteredCards,
+    isMarked: isMarked,
+    toggleMark: toggleMark,
+    getNote: getNote,
+    setNote: setNote,
+    markedItems: markedItems,
+    ankiTsv: ankiTsv,
+    saveSession: saveSession,
+    loadSession: loadSession,
+    clearSession: clearSession,
     ACHIEVEMENTS: ACHIEVEMENTS,
     checkAchievements: checkAchievements,
     exportState: exportState,

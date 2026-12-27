@@ -75,6 +75,10 @@ units.forEach((u) => {
     });
     if (l.kind === 'quiz' && l.steps.some((s) => s.type === 'card')) errors.push(`${l.id}: 测验里不应有知识卡`);
     if (l.kind === 'learn' && !l.steps.some((s) => s.type === 'card')) errors.push(`${l.id}: 学习课缺少知识卡`);
+    if (l.kind === 'learn') {
+      const lq = (l.steps || []).filter((s) => s.type !== 'card').length;
+      if (lq < 3) errors.push(`${l.id}: 学习课只有 ${lq} 道题（至少 3 道）`);
+    }
   });
   (u.glossary || []).forEach((g) => {
     terms++;
