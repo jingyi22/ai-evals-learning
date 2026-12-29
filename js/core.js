@@ -57,6 +57,8 @@
       cards: {},        // cardId -> {level, due, seen}
       marks: {},        // 收藏 id -> true
       notes: {},        // 笔记 id -> 文本
+      wrongSet: {},     // 错题集："lessonId#idx" -> {at, n, pick}；答错自动加入，一直留到用户移出
+      wrongSetSeeded: false, // 旧存档里的错题是否已经补进错题集（只做一次）
       unlocked: {},     // 手动放行的单元 id -> true
       summarized: {},   // 已自动弹出过单元总结的单元 id -> true
       settings: { sound: true, hearts: false, unlockAll: false, autoNext: false },
@@ -123,6 +125,24 @@
       Object.keys(s.notes).forEach(function (id) {
         if (typeof s.notes[id] === 'string' && s.notes[id].trim()) out.notes[id] = s.notes[id].slice(0, 2000);
       });
+    }
+
+    out.wrongSet = {};
+    if (isObj(s.wrongSet)) {
+      Object.keys(s.wrongSet).forEach(function (key) {
+        var w = s.wrongSet[key];
+        if (!isObj(w) || !parseKey(key)) return;
+        out.wrongSet[key] = { at: num(w.at, 0), n: Math.max(1, num(w.n, 1)), pick: typeof w.pick === 'string' ? w.pick.slice(0, 160) : '' };
+      });
+    }
+    // 错题集是后加的功能：第一次读到旧存档时把已有错题补进去，只做一次，
+    // 之后用户手动移出的题不会再被补回来
+    if (!s.wrongSetSeeded) {
+      Object.keys(out.q).forEach(function (key) {
+        var e = out.q[key];
+        if (e && e.wrong > 0 && !out.wrongSet[key]) out.wrongSet[key] = { at: e.last || 0, n: e.wrong, pick: '' };
+      });
+      out.wrongSetSeeded = true;
     }
     out.unlocked = {};
     if (isObj(s.unlocked)) Object.keys(s.unlocked).forEach(function (id) { if (s.unlocked[id]) out.unlocked[id] = true; });
@@ -311,6 +331,32 @@
     var p = key.lastIndexOf('#');
     return p < 0 ? null : { lessonId: key.slice(0, p), idx: +key.slice(p + 1) };
   }
+  /* ---------- 错题集：答错自动加入，和按间隔移出的错题本互不影响 ---------- */
+  function addWrong(key, pick) {
+    var w = S.wrongSet[key] || { at: 0, n: 0, pick: '' };
+    w.at = Date.now();
+    w.n = (w.n || 0) + 1;
+    if (pick) w.pick = String(pick).slice(0, 160);
+    S.wrongSet[key] = w;
+  }
+  function wrongSetRefs() {
+    var out = [];
+    Object.keys(S.wrongSet || {}).forEach(function (key) {
+      var w = S.wrongSet[key];
+      var p = parseKey(key), r = p && stepRef(p.lessonId, p.idx);
+      if (!r || !w) return;
+      var q = S.q[key];
+      out.push(Object.assign({
+        key: key, at: w.at || 0, n: w.n || 1, pick: w.pick || '',
+        mastered: !!(q && q.lvl < 0)   // 错题本里已经连对 3 次移出
+      }, r));
+    });
+    return out.sort(function (a, b) { return b.at - a.at || a.unit.num - b.unit.num || a.idx - b.idx; });
+  }
+  function removeWrong(key) {
+    if (S.wrongSet[key]) { delete S.wrongSet[key]; save(); }
+  }
+  function clearWrongSet() { S.wrongSet = {}; save(); }
   // 返回 {changed, graduated}：到期重练答对才算进度；没到期只是练习，不推进
   function recordAnswer(lessonId, idx, correct, opts) {
     if (correct) S.stats.correct++; else S.stats.wrong++;
@@ -323,6 +369,7 @@
       e.lvl = 0; e.wrong = (e.wrong || 0) + 1; e.due = dayStart(Q_INTERVALS[0]);
       S.hadMistake = true;
       changed = true;
+      addWrong(key, opts && opts.pick);
     } else if (opts && opts.review && e.lvl >= 0 && e.lvl < Q_INTERVALS.length && e.due <= Date.now()) {
       e.lvl++;
       if (e.lvl >= Q_INTERVALS.length) { e.lvl = -1; e.due = 0; graduated = true; }
@@ -573,6 +620,9 @@
     recordAnswer: recordAnswer,
     qState: qState,
     mistakeRefs: mistakeRefs,
+    wrongSetRefs: wrongSetRefs,
+    removeWrong: removeWrong,
+    clearWrongSet: clearWrongSet,
     dueQuestionRefs: dueQuestionRefs,
     challengeRefs: challengeRefs,
     unitStats: unitStats,

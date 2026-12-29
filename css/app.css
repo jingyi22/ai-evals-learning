@@ -463,3 +463,36 @@ mark { background: #ffe98a; color: inherit; border-radius: 4px; padding: 0 2px; 
 .sync-err { font-size: 13px; font-weight: 700; color: var(--red-dark); line-height: 1.6; margin-bottom: 12px; }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 800; color: var(--blue-dark); text-decoration: underline; cursor: pointer; }
 a.btn { text-decoration: none; }
+
+/* ---------- 播放器底部导航（后退 / 继续） ---------- */
+.pl-nav { display: flex; gap: 10px; }
+.pl-nav .btn { flex: 1; }
+.pl-nav #plBack, .pl-nav #plFwd { flex: none; }
+
+/* ---------- 回看模式（后退重温） ---------- */
+.rv-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.rv-row {
+  display: flex; gap: 10px; align-items: baseline; border: 2px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; font-size: 15px; font-weight: 600; line-height: 1.6;
+}
+.rv-row b { flex: none; color: var(--ink-soft); }
+.rv-ans { font-size: 15px; line-height: 1.7; color: var(--green-dark); background: var(--bg-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.rv-why { font-size: 15px; line-height: 1.7; color: var(--ink); border-left: 4px solid var(--line); padding: 2px 0 2px 12px; margin-bottom: 12px; }
+
+/* ---------- 错题集 ---------- */
+.ws-list { margin: 6px 0 12px; }
+.ws-item { border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+.ws-item.open { border-color: var(--blue); }
+.ws-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; font-weight: 800; color: var(--ink-faint); }
+.ws-lesson { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-tag { flex: none; border-radius: 99px; padding: 2px 8px; background: var(--bg-soft); color: var(--ink-soft); }
+.ws-tag.ok { background: #d7ffb8; color: var(--green-dark); }
+.ws-n { flex: none; color: var(--red-dark); }
+.ws-q { font-size: 15px; font-weight: 700; line-height: 1.55; }
+.ws-pick { font-size: 13px; font-weight: 700; color: var(--red-dark); margin-top: 4px; }
+.ws-ans { font-size: 14px; line-height: 1.7; color: var(--green-dark); margin-top: 8px; }
+.ws-why { font-size: 14px; line-height: 1.7; color: var(--ink-soft); margin-top: 6px; }
+.ws-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+@media (prefers-color-scheme: dark) {
+  .ws-tag.ok { background: #17380c; color: #b9f18a; }
+}

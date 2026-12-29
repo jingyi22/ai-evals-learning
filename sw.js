@@ -1,5 +1,5 @@
 /* sw.js — 离线缓存。改动了任何被缓存的文件后，把 VERSION 加 1，否则老用户会一直看到旧版本。 */
-var VERSION = 'evals-duo-v4';
+var VERSION = 'evals-duo-v5';
 var SHELL = [
   './', './index.html', './css/app.css',
   './js/core.js', './js/sync.js', './js/mindmap.js', './js/player.js', './js/views.js', './js/pwa.js',

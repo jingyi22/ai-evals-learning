@@ -43,6 +43,7 @@
       steps: opts.steps.slice(),
       retry: [],
       i: 0,
+      view: null,                    // 回看模式：正在重温第几步（null 表示没在回看）
       correct: 0,
       wrong: 0,
       startAt: Date.now(),
@@ -70,7 +71,7 @@
     if (!ok) { App.clearSession(); App.toast('上次的课时内容有变化，请重新开始'); return false; }
     session = {
       mode: s.mode, title: s.title, lessonId: s.lessonId || null,
-      steps: s.steps.slice(), retry: (s.retry || []).slice(), i: s.i || 0,
+      steps: s.steps.slice(), retry: (s.retry || []).slice(), i: s.i || 0, view: null,
       correct: s.correct || 0, wrong: s.wrong || 0, startAt: s.startAt || Date.now(), cur: null
     };
     el('player').classList.remove('hidden');
@@ -112,13 +113,26 @@
     begin({ mode: 'challenge', title: '综合测验（' + picked.length + ' 题）', steps: picked });
   }
 
+  // 错题集重做：全部或指定的几题（keys 为空就全部）
+  function startWrongSet(keys) {
+    var all = App.wrongSetRefs();
+    var list = keys && keys.length ? all.filter(function (r) { return keys.indexOf(r.key) >= 0; }) : all;
+    if (!list.length) { App.toast('错题集是空的'); return; }
+    begin({
+      mode: 'review',
+      title: '错题集重做（' + list.length + ' 题）',
+      steps: list.map(function (r) { return { lessonId: r.lesson.id, idx: r.idx }; })
+    });
+  }
+
   /* ---------------- 渲染 ---------------- */
   function totalSteps() { return session.steps.length + session.retry.length; }
   function doneSteps() { return session.i; }
 
   function render() {
     var box = el('player');
-    if (session.i >= session.steps.length) {
+    if (session.view != null && session.view >= session.steps.length) session.view = null;
+    if (session.view == null && session.i >= session.steps.length) {
       if (session.retry.length) {
         session.steps = session.retry;
         session.retry = [];
@@ -128,22 +142,109 @@
         return renderResult();
       }
     }
-    var item = session.steps[session.i];
+    var inView = session.view != null;
+    var item = session.steps[inView ? session.view : session.i];
     var ref = App.stepRef(item.lessonId, item.idx);
-    if (!ref) { session.i++; return render(); }
+    if (!ref) { if (inView) session.view = null; else session.i++; return render(); }
     var step = ref.step;
     var pct = totalSteps() ? Math.round(doneSteps() / totalSteps() * 100) : 0;
 
     var html = '<div class="pl-top">' +
       '<button class="pl-close" id="plClose" aria-label="退出">✕</button>' +
       '<div class="pl-bar" role="progressbar" aria-label="本节进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><div class="pl-bar-fill" style="width:' + pct + '%"></div></div>' +
-      '<div class="pl-title">' + esc(session.title) + '</div>' +
+      '<div class="pl-title">' + esc(session.title) + (inView ? ' · 回看中' : '') + '</div>' +
       '</div><div class="pl-body" id="plBody"></div><div class="pl-foot" id="plFoot"></div>';
 
     box.innerHTML = html;
     el('plClose').onclick = confirmQuit;
-    renderStep(step, ref);
+    if (inView) renderReview(step, ref); else renderStep(step, ref);
     el('plBody').scrollTop = 0;
+  }
+
+  /* ---------------- 后退：回看已经走过的步骤（只读，不重复计分） ---------------- */
+  function backBtn() {
+    return session.i > 0 ? '<button class="btn ghost" id="plBack" aria-label="回看上一步">← 上一步</button>' : '';
+  }
+  function wireBack() {
+    var b = el('plBack');
+    if (b) b.onclick = goBack;
+  }
+  function goBack() {
+    if (session.view == null) {
+      if (session.i <= 0) return;
+      session.view = session.i - 1;
+    } else if (session.view > 0) {
+      session.view--;
+    } else return;
+    App.sfx('tap');
+    render();
+  }
+  function goForward() {
+    if (session.view == null) return;
+    if (session.view < session.i - 1) { session.view++; App.sfx('tap'); render(); }
+    else { session.view = null; render(); }
+  }
+  function answerText(step) {
+    if (step.type === 'mc' || step.type === 'tf') return (step.type === 'tf' ? ['正确', '错误'] : step.options)[step.a];
+    if (step.type === 'fill') return step.options[step.a];
+    if (step.type === 'match') return step.pairs.map(function (p) { return p[0] + ' → ' + p[1]; }).join('；');
+    return step.a.map(function (i) { return step.items[i]; }).join(' → ');
+  }
+  function cardBody(step, ref) {
+    var cid = 'card:' + ref.lesson.id + '#' + ref.idx;
+    var note = App.getNote(cid);
+    el('plBody').innerHTML = cardHtml(step) +
+      '<div class="card-tools">' +
+      '<button class="tool" id="cStar" aria-pressed="' + (App.isMarked(cid) ? 'true' : 'false') + '">' + (App.isMarked(cid) ? '★ 已收藏' : '☆ 收藏') + '</button>' +
+      '<button class="tool" id="cNote">' + (note ? '📝 改笔记' : '📝 记笔记') + '</button>' +
+      '</div>' +
+      (note ? '<div class="note-show"><b>我的笔记</b><span>' + esc(note) + '</span></div>' : '');
+    el('cStar').onclick = function () { paintStar(el('cStar'), App.toggleMark(cid)); };
+    el('cNote').onclick = function () { App.openNote(cid, step.title, rerender); };
+  }
+  function renderReview(step, ref) {
+    var body = el('plBody'), foot = el('plFoot');
+    session.cur = null;   // 回看时不参与答题
+
+    if (step.type === 'card') {
+      cardBody(step, ref);
+    } else {
+      var html = '<div class="q-step"><div class="q-tag">' + esc(ref.unit.title) + ' · ' + esc(ref.lesson.title) + ' · 回看</div>' +
+        '<div class="q-text">' + esc(step.q) + '</div>';
+      if (step.type === 'mc' || step.type === 'tf') {
+        var opts = step.type === 'tf' ? ['正确', '错误'] : step.options;
+        html += '<div class="opts">' + opts.map(function (t, i) {
+          return '<div class="opt' + (i === step.a ? ' ok' : '') + '"><span class="opt-key">' + (i + 1) + '</span><span class="opt-t">' + esc(t) + '</span></div>';
+        }).join('') + '</div>';
+      } else if (step.type === 'fill') {
+        html += '<div class="fill-sent">' + esc(step.q).replace('___', '<span class="blank filled">' + esc(step.options[step.a]) + '</span>') + '</div>';
+      } else if (step.type === 'match') {
+        html += '<div class="rv-list">' + step.pairs.map(function (p) {
+          return '<div class="rv-row"><span>' + esc(p[0]) + '</span><b>→</b><span>' + esc(p[1]) + '</span></div>';
+        }).join('') + '</div>';
+      } else {
+        html += '<div class="rv-list">' + step.a.map(function (i, k) {
+          return '<div class="rv-row"><b>' + (k + 1) + '.</b><span>' + esc(step.items[i]) + '</span></div>';
+        }).join('') + '</div>';
+      }
+      var cardIdx = nearestCard(ref.lesson.id, ref.idx);
+      html += '<div class="rv-ans"><b>正确答案：</b>' + esc(answerText(step)) + '</div>' +
+        (step.why ? '<div class="rv-why">' + step.why + '</div>' : '') +
+        (cardIdx >= 0 ? '<button class="tool" id="rvCard">📖 回看知识卡</button>' : '') +
+        '</div>';
+      body.innerHTML = html;
+      var rc = el('rvCard');
+      if (rc) rc.onclick = function () { App.openCard(ref.lesson.id, cardIdx); };
+    }
+
+    foot.innerHTML = '<div class="pl-nav">' +
+      (session.view > 0 ? '<button class="btn ghost" id="plBack" aria-label="回看更早一步">← 上一步</button>' : '') +
+      (session.view < session.i - 1 ? '<button class="btn ghost" id="plFwd" aria-label="回看下一步">下一步 →</button>' : '') +
+      '<button class="btn green" id="act">继续学习</button></div>';
+    wireBack();
+    var fw = el('plFwd');
+    if (fw) fw.onclick = goForward;
+    el('act').onclick = function () { session.view = null; render(); };
   }
 
   function rerender() {
@@ -158,18 +259,11 @@
     session.cur = cur;
 
     if (step.type === 'card') {
-      var cid = 'card:' + ref.lesson.id + '#' + ref.idx;
-      var note = App.getNote(cid);
-      body.innerHTML = cardHtml(step) +
-        '<div class="card-tools">' +
-        '<button class="tool" id="cStar" aria-pressed="' + (App.isMarked(cid) ? 'true' : 'false') + '">' + (App.isMarked(cid) ? '★ 已收藏' : '☆ 收藏') + '</button>' +
-        '<button class="tool" id="cNote">' + (note ? '📝 改笔记' : '📝 记笔记') + '</button>' +
-        '</div>' +
-        (note ? '<div class="note-show"><b>我的笔记</b><span>' + esc(note) + '</span></div>' : '');
-      foot.innerHTML = '<div class="fb hidden" id="fb" role="status" aria-live="polite"></div><button class="btn green wide" id="act">继续</button>';
+      cardBody(step, ref);
+      foot.innerHTML = '<div class="fb hidden" id="fb" role="status" aria-live="polite"></div>' +
+        '<div class="pl-nav">' + backBtn() + '<button class="btn green" id="act">继续</button></div>';
       el('act').onclick = function () { advance(); };
-      el('cStar').onclick = function () { paintStar(el('cStar'), App.toggleMark(cid)); };
-      el('cNote').onclick = function () { App.openNote(cid, step.title, rerender); };
+      wireBack();
       return;
     }
 
@@ -206,10 +300,12 @@
     }
     qhtml += '</div>';
     body.innerHTML = qhtml;
-    foot.innerHTML = '<div class="fb hidden" id="fb" role="status" aria-live="polite"></div><button class="btn green wide" id="act" disabled>检查</button>';
+    foot.innerHTML = '<div class="fb hidden" id="fb" role="status" aria-live="polite"></div>' +
+      '<div class="pl-nav">' + backBtn() + '<button class="btn green" id="act" disabled>检查</button></div>';
 
     var act = el('act');
     act.onclick = onAct;
+    wireBack();
 
     if (step.type === 'mc' || step.type === 'tf') {
       body.querySelectorAll('.opt').forEach(function (b) {
@@ -303,11 +399,11 @@
   function onAct() {
     var cur = session.cur;
     if (cur.checked) return advance();
-    var step = cur.step, ok = false, answerText = '';
+    var step = cur.step, ok = false, pick = '';
     if (step.type === 'mc' || step.type === 'tf') {
-      ok = cur.sel === step.a;
       var opts = step.type === 'tf' ? ['正确', '错误'] : step.options;
-      answerText = opts[step.a];
+      ok = cur.sel === step.a;
+      if (cur.sel != null) pick = opts[cur.sel];   // 记下当时选错的答案，进错题集时显示
       document.querySelectorAll('#plBody .opt').forEach(function (b) {
         var i = +b.dataset.i;
         if (i === step.a) b.classList.add('ok');
@@ -316,7 +412,7 @@
       });
     } else if (step.type === 'fill') {
       ok = cur.choice === step.a;
-      answerText = step.options[step.a];
+      if (cur.choice != null) pick = step.options[cur.choice];
       document.querySelectorAll('#plBody .tile').forEach(function (b) {
         var i = +b.dataset.i;
         if (i === step.a) b.classList.add('ok');
@@ -325,10 +421,8 @@
       });
     } else if (step.type === 'match') {
       ok = cur.tries === 0;
-      answerText = step.pairs.map(function (p) { return p[0] + ' → ' + p[1]; }).join('；');
     } else if (step.type === 'order') {
       ok = cur.order.join(',') === step.a.join(',');
-      answerText = step.a.map(function (i) { return step.items[i]; }).join(' → ');
       document.querySelectorAll('#plBody .tile').forEach(function (b) { b.disabled = true; });
       if (!ok) {
         el('picked').innerHTML = step.a.map(function (i) {
@@ -337,11 +431,12 @@
       }
     }
 
+    var answer = answerText(step);
     cur.checked = true;
     cur.correct = ok;
     if (ok) session.correct++; else session.wrong++;
 
-    var rec = App.recordAnswer(cur.ref.lesson.id, cur.ref.idx, ok, { review: session.mode !== 'lesson' });
+    var rec = App.recordAnswer(cur.ref.lesson.id, cur.ref.idx, ok, { review: session.mode !== 'lesson', pick: pick });
     if (!ok) {
       App.loseHeart();
       session.retry.push({ lessonId: cur.ref.lesson.id, idx: cur.ref.idx });
@@ -350,7 +445,7 @@
     var fb = el('fb');
     fb.className = 'fb ' + (ok ? 'ok' : 'bad');
     var html = '<div class="fb-h">' + (ok ? '✅ 回答正确' : '❌ 再看看') + '</div>' +
-      (!ok && answerText ? '<div class="fb-a">正确答案：' + esc(answerText) + '</div>' : '') +
+      (!ok && answer ? '<div class="fb-a">正确答案：' + esc(answer) + '</div>' : '') +
       (step.why ? '<div class="fb-why">' + step.why + '</div>' : '');
     var cardIdx = -1;
     if (!ok) {
@@ -506,6 +601,9 @@
     startLesson: startLesson,
     startReview: startReview,
     startChallenge: startChallenge,
+    startWrongSet: startWrongSet,
+    back: goBack,
+    answerText: answerText,
     startCards: startCards,
     resume: resume,
     discardSession: function () { App.clearSession(); },

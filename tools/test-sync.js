@@ -102,6 +102,7 @@ function state(over) {
   return Object.assign({
     v: 1, xp: 0, streak: 0, lastActive: '2026-12-29', hearts: 5, heartsAt: 0, dailyGoal: 50, todayXp: 0, todayDate: '2026-12-29',
     lessons: {}, q: {}, cards: {}, marks: {}, notes: {}, unlocked: {}, summarized: {},
+    wrongSet: {}, wrongSetSeeded: true,
     settings: { sound: true, hearts: false, unlockAll: false, autoNext: false },
     stats: { correct: 0, wrong: 0, sessions: 0, reviews: 0, bestStreak: 0 },
     achievements: {}, hadMistake: false, heartsOff: true
@@ -171,6 +172,16 @@ const Sync0 = makeEnv(makeServer()).Sync;
   eq(m.xp, 900, '新设备：XP 等于云端');
   const m2 = Sync0.merge(remote, state(), 5000, Date.now());
   eq(m2.lessons, remote.lessons, '云端为空时保留本机');
+})();
+
+(function mergeKeepsWrongSet() {
+  const a = state({ wrongSet: { 'u01l1#2': { at: 100, n: 1, pick: '更大的评测看板' }, 'u02l1#0': { at: 50, n: 2, pick: '' } } });
+  const b = state({ wrongSet: { 'u01l1#2': { at: 300, n: 3, pick: '更多标注人员' }, 'u03l1#1': { at: 200, n: 1, pick: '错误' } } });
+  const m = Sync0.merge(a, b, 1000, 2000);
+  eq(Object.keys(m.wrongSet).sort(), ['u01l1#2', 'u02l1#0', 'u03l1#1'], '错题集：两侧的题都要在');
+  eq(m.wrongSet['u01l1#2'], { at: 300, n: 3, pick: '更多标注人员' }, '错题集：次数取大、时间取新、错选跟新的一侧');
+  eq(m.wrongSet['u02l1#0'], a.wrongSet['u02l1#0'], '错题集：只在一侧的题原样保留');
+  eq(m.wrongSetSeeded, true, '合并后不再重新补种');
 })();
 
 (function mergeIsStable() {

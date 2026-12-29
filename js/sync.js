@@ -107,6 +107,21 @@
     return out;
   }
 
+  function mergeWrongSet(a, b) {
+    // 错题集取并集：同一题次数取大、时间取新，记住的错选跟时间新的一侧
+    var out = {}, keys = {};
+    [a, b].forEach(function (m) { if (isObj(m)) Object.keys(m).forEach(function (k) { keys[k] = 1; }); });
+    Object.keys(keys).forEach(function (k) {
+      var x = isObj(a) ? a[k] : null, y = isObj(b) ? b[k] : null;
+      if (!isObj(x)) { out[k] = y; return; }
+      if (!isObj(y)) { out[k] = x; return; }
+      var yNewer = n(y.at) > n(x.at) || (n(y.at) === n(x.at) && n(y.n) > n(x.n));
+      var pick = yNewer ? y.pick : x.pick;
+      out[k] = { at: Math.max(n(x.at), n(y.at)), n: Math.max(n(x.n), n(y.n)), pick: typeof pick === 'string' ? pick : '' };
+    });
+    return out;
+  }
+
   function mergeStates(a, b, tsA, tsB) {
     // a = 本机，b = 云端；tsA / tsB 是两边最近一次改动的时间（毫秒）
     a = isObj(a) ? a : {};
@@ -127,6 +142,8 @@
     out.summarized = unionFlags(a.summarized, b.summarized);
     out.achievements = mergeAchievements(a.achievements, b.achievements);
     out.notes = mergeNotes(a.notes, b.notes, newer, older);
+    out.wrongSet = mergeWrongSet(a.wrongSet, b.wrongSet);
+    out.wrongSetSeeded = true;
     out.stats = mergeStats(a.stats, b.stats);
     out.hadMistake = !!(a.hadMistake || b.hadMistake);
     out.heartsOff = true;

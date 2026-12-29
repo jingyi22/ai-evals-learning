@@ -416,6 +416,76 @@
   }
 
   /* ---------------- 复习 ---------------- */
+  /* ---------------- 错题集：答错自动加入，可随时翻看解析或重做 ---------------- */
+  var wsOpen = {};   // 展开了解析的错题 key
+  var WS_MAX = 60;
+
+  function wrongSetCard() {
+    var list = App.wrongSetRefs();
+    if (!list.length) {
+      return '<div class="tile-card"><div class="tc-h">错题集</div>' +
+        '<div class="tc-sub">答错的题会自动进来，一直留在这里方便随时翻看和重做；不需要了可以逐题移出或清空。</div></div>';
+    }
+    var shown = list.slice(0, WS_MAX);
+    return '<div class="tile-card"><div class="tc-h">错题集</div>' +
+      '<div class="tc-n">' + list.length + ' <small>题</small></div>' +
+      '<div class="tc-sub">答错自动加入，一直留着方便翻看和重做；在错题本里连对 3 次的题会标成「已掌握」。</div>' +
+      '<div class="ws-list">' + shown.map(function (m) {
+        var open = !!wsOpen[m.key];
+        return '<div class="ws-item' + (open ? ' open' : '') + '">' +
+          '<div class="ws-top"><span class="mist-u">单元 ' + m.unit.num + '</span>' +
+          '<span class="ws-lesson">' + esc(m.lesson.title) + '</span>' +
+          (m.mastered ? '<span class="ws-tag ok">已掌握</span>' : '') +
+          '<span class="ws-n">错 ' + m.n + ' 次</span></div>' +
+          '<div class="ws-q">' + esc(m.step.q || '') + '</div>' +
+          (m.pick ? '<div class="ws-pick">上次选了：' + esc(m.pick) + '</div>' : '') +
+          (open ? '<div class="ws-ans"><b>正确答案：</b>' + esc(Player.answerText(m.step)) + '</div>' +
+            (m.step.why ? '<div class="ws-why">' + m.step.why + '</div>' : '') : '') +
+          '<div class="ws-actions">' +
+          '<button class="tool mini" data-ws-toggle="' + esc(m.key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? '收起解析' : '看解析') + '</button>' +
+          '<button class="tool mini" data-ws-redo="' + esc(m.key) + '">重做这题</button>' +
+          '<button class="tool mini" data-ws-out="' + esc(m.key) + '">移出</button>' +
+          '</div></div>';
+      }).join('') +
+      (list.length > WS_MAX ? '<div class="mist-more">还有 ' + (list.length - WS_MAX) + ' 题未显示…</div>' : '') +
+      '</div>' +
+      '<div class="btn-row"><button class="btn red" id="wsAll">重做全部 ' + list.length + ' 题</button>' +
+      '<button class="btn ghost" id="wsClear">清空错题集</button></div></div>';
+  }
+
+  function wireWrongSet() {
+    el('main').querySelectorAll('[data-ws-toggle]').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.wsToggle;
+        wsOpen[k] = !wsOpen[k];
+        App.refresh();
+      };
+    });
+    el('main').querySelectorAll('[data-ws-redo]').forEach(function (b) {
+      b.onclick = function () { Player.startWrongSet([b.dataset.wsRedo]); };
+    });
+    el('main').querySelectorAll('[data-ws-out]').forEach(function (b) {
+      b.onclick = function () {
+        App.removeWrong(b.dataset.wsOut);
+        delete wsOpen[b.dataset.wsOut];
+        App.toast('已移出错题集');
+        App.refresh();
+      };
+    });
+    var all = el('wsAll');
+    if (all) all.onclick = function () { Player.startWrongSet(); };
+    var clr = el('wsClear');
+    if (clr) clr.onclick = function () {
+      App.confirm('清空错题集？', '错题集会清空；错题本里的间隔复习不受影响。', '清空', '取消', function (yes) {
+        if (!yes) return;
+        App.clearWrongSet();
+        wsOpen = {};
+        App.toast('错题集已清空');
+        App.refresh();
+      });
+    };
+  }
+
   function renderReview() {
     var S = App.state();
     var all = App.mistakeRefs();
@@ -453,6 +523,8 @@
         : '<div class="tc-sub">答错的题会自动进来。</div>') +
       '</div>' +
 
+      wrongSetCard() +
+
       '<div class="tile-card">' +
       '<div class="tc-h">综合测验</div>' +
       '<div class="tc-sub">从已学单元抽 10 道题，优先出久没做过的，检验长期记忆。</div>' +
@@ -477,6 +549,7 @@
         '</div>' : '');
 
     el('main').innerHTML = html;
+    wireWrongSet();
     var b1 = el('rvMist'); if (b1) b1.onclick = function () { Player.startReview(due.length || all.length); };
     var b2 = el('rvCards'); if (b2) b2.onclick = function () { Player.startCards(); };
     var b3 = el('rvQuiz'); if (b3) b3.onclick = function () { Player.startChallenge(10); };
