@@ -1,0 +1,47 @@
+js/sync.js
+  s_1368d10437ccf2::t_052d23ba0632ff 262
+  s_1368d10437ccf2::t_20e0c347b490f4 1-261,263-401
+.github/workflows/check.yml
+  s_1368d10437ccf2::t_bd3c596e3925d4 24-25
+sw.js
+  s_1368d10437ccf2::t_a95b29fbf4b063 2,5
+index.html
+  s_1368d10437ccf2::t_d9683ef6fa7f8a 41
+css/app.css
+  s_1368d10437ccf2::t_24e570109c014b 456-465
+js/views.js
+  s_1368d10437ccf2::t_a05f031cb6104b 756-768
+  s_1368d10437ccf2::t_f0ed154560cc28 810-817
+  s_1368d10437ccf2::t_e3e8b5ff78e0e1 619-680
+  s_1368d10437ccf2::t_996e7179254658 726
+  s_1368d10437ccf2::t_91c80e9379af71 713-714
+README.md
+  s_1368d10437ccf2::t_e8def7c27411d5 56,64,69-85
+  s_1368d10437ccf2::t_e53e4b044ba7a7 90-91,94
+  s_1368d10437ccf2::t_be2f1906293653 44
+js/core.js
+  s_1368d10437ccf2::t_e9f4a5d2745df3 599
+  s_1368d10437ccf2::t_d3b5a3e8a8afbf 179-181,183
+  s_1368d10437ccf2::t_a4cc3583a593fa 175-178,182,184-185
+tools/test-sync.js
+  s_1368d10437ccf2::t_29f3a1a36ac704 287,294
+  s_1368d10437ccf2::t_137e11d440ba28 1-205,207-230,232-286,288-293
+  s_1368d10437ccf2::t_4db6e7729275c4 231
+  s_1368d10437ccf2::t_21ef24254fa30f 206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.57-trip",
+  "base_commit_sha": "3998e9ff020c98de46783e5703919ad23d8d12e0",
+  "prompts": {},
+  "sessions": {
+    "s_1368d10437ccf2": {
+      "agent_id": {
+        "tool": "chengxiaobang",
+        "id": "s_ws3d6d5oz4dh",
+        "model": "MiniMax-M4"
+      },
+      "human_author": "jingyi22 <jingyi22@users.noreply.github.com>"
+    }
+  }
+}
