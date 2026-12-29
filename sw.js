@@ -1,8 +1,8 @@
 /* sw.js — 离线缓存。改动了任何被缓存的文件后，把 VERSION 加 1，否则老用户会一直看到旧版本。 */
-var VERSION = 'evals-duo-v3';
+var VERSION = 'evals-duo-v4';
 var SHELL = [
   './', './index.html', './css/app.css',
-  './js/core.js', './js/mindmap.js', './js/player.js', './js/views.js', './js/pwa.js',
+  './js/core.js', './js/sync.js', './js/mindmap.js', './js/player.js', './js/views.js', './js/pwa.js',
   './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable.png',
   './data/u01.js', './data/u02.js', './data/u03.js', './data/u04.js', './data/u05.js', './data/u06.js', './data/u07.js',
   './data/u08.js', './data/u09.js', './data/u10.js', './data/u11.js', './data/u12.js', './data/u13.js'

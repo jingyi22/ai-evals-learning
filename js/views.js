@@ -616,6 +616,68 @@
     });
   }
 
+  /* ---------------- 跨设备同步（GitHub Gist） ---------------- */
+  function syncCard() {
+    if (!window.Sync) return '';
+    var d = Sync.describe();
+    var when = d.lastSync
+      ? new Date(d.lastSync).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      : '尚未同步';
+    if (!d.connected) {
+      return '<div class="tile-card"><div class="tc-h">跨设备同步（GitHub Gist）</div>' +
+        '<div class="tc-sub">在手机和电脑上各填一次同一个 GitHub token，进度就会自动同步：学完自动上传，打开时自动拉取，两边都学过会逐条合并。token 只保存在这台设备的浏览器里，只发给 api.github.com。</div>' +
+        '<input class="sync-in" id="syToken" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 GitHub token（只勾 gist 权限）" aria-label="GitHub token">' +
+        '<div class="btn-row"><button class="btn green" id="syConnect">连接</button>' +
+        '<a class="btn ghost" href="https://github.com/settings/tokens/new?scopes=gist&description=evals-duo%20%E5%AD%A6%E4%B9%A0%E8%BF%9B%E5%BA%A6" target="_blank" rel="noopener">创建 token ↗</a></div>' +
+        (d.lastError ? '<div class="sync-err">' + esc(d.lastError) + '</div>' : '') +
+        '</div>';
+    }
+    var st = d.status === 'syncing' ? '正在同步…'
+      : d.status === 'error' ? '上次同步出错'
+      : d.status === 'offline' ? '离线，联网后自动重试'
+      : '已同步';
+    return '<div class="tile-card"><div class="tc-h">跨设备同步（GitHub Gist）</div>' +
+      '<div class="tc-sub">已连接' + (d.login ? '：' + esc(d.login) : '') + ' · ' + st + ' · 上次同步 ' + when + '</div>' +
+      (d.lastError ? '<div class="sync-err">' + esc(d.lastError) +
+        (d.lastErrorKind === 'parse' ? ' <button class="link-btn" id="syForce">用本机进度覆盖云端</button>' : '') + '</div>' : '') +
+      '<div class="btn-row"><button class="btn green" id="syNow">立即同步</button><button class="btn ghost" id="syOff">断开连接</button></div>' +
+      '<div class="tc-sub">云端是你账号下的一份私有 Gist（' + esc(d.file) + '），断开后不会删除，需要时可在 GitHub 的 Gist 页面手动删掉。</div></div>';
+  }
+
+  function wireSync() {
+    if (!window.Sync) return;
+    var t = el('syToken');
+    if (t) {
+      el('syConnect').onclick = function () {
+        var v = t.value.trim();
+        if (!v) { App.toast('请先粘贴 token'); return; }
+        t.value = '';
+        App.toast('正在连接 GitHub…');
+        Sync.connect(v).then(function () { App.toast('已连接并完成同步'); App.refresh(); },
+          function (e) { App.toast('连接失败：' + e.message); App.refresh(); });
+      };
+      t.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); el('syConnect').click(); } };
+    }
+    var now = el('syNow');
+    if (now) now.onclick = function () {
+      Sync.sync().then(function (r) {
+        App.toast(r.pushed ? (r.pulled ? '已合并并上传' : '已上传到云端') : (r.pulled ? '已从云端合并' : '已是最新'));
+        App.refresh();
+      }, function (e) { App.toast('同步失败：' + e.message); App.refresh(); });
+    };
+    var off = el('syOff');
+    if (off) off.onclick = function () {
+      App.confirm('断开同步？', '本机进度会保留，之后不再自动上传或拉取。云端那份进度不会删除。', '断开', '取消', function (yes) {
+        if (yes) { Sync.disconnect(); App.toast('已断开'); App.refresh(); }
+      });
+    };
+    var force = el('syForce');
+    if (force) force.onclick = function () {
+      Sync.sync({ force: true }).then(function () { App.toast('已用本机进度覆盖云端'); App.refresh(); },
+        function (e) { App.toast('覆盖失败：' + e.message); App.refresh(); });
+    };
+  }
+
   /* ---------------- 我的 ---------------- */
   function renderProfile() {
     var S = App.state();
@@ -648,6 +710,8 @@
       [30, 50, 100].map(function (g) { return '<button class="' + (S.dailyGoal === g ? 'on' : '') + '" data-goal="' + g + '">' + g + ' XP</button>'; }).join('') +
       '</div></div></div>' +
 
+      syncCard() +
+
       '<div class="tile-card"><div class="tc-h">进度备份</div>' +
       '<div class="tc-sub">' + (App.storageOk()
         ? '进度保存在本机浏览器里。换电脑或清缓存前先导出。'
@@ -659,6 +723,7 @@
       '</div>';
 
     el('main').innerHTML = html;
+    wireSync();
 
     el('main').querySelectorAll('[data-tog]').forEach(function (b) {
       b.onclick = function () {
@@ -688,9 +753,19 @@
       r.readAsText(f);
     };
     el('pfReset').onclick = function () {
-      App.confirm('清空全部进度？', 'XP、连续天数和所有做题记录都会被删除，无法恢复。', '清空', '取消', function (yes) {
-        if (yes) { App.resetState(); App.toast('已清空'); App.refresh(); }
-      });
+      var synced = !!(window.Sync && Sync.describe().connected);
+      App.confirm('清空全部进度？',
+        synced ? 'XP、连续天数和所有做题记录都会被删除，无法恢复。你已连接云端同步，云端那份也会一起清空。'
+          : 'XP、连续天数和所有做题记录都会被删除，无法恢复。',
+        '清空', '取消', function (yes) {
+          if (!yes) return;
+          App.resetState();
+          if (!synced) { App.toast('已清空'); App.refresh(); return; }
+          // 连着云端时必须强行覆盖，否则下一次同步会把云端进度又合并回来
+          Sync.sync({ force: true }).then(function () { App.toast('已清空（含云端）'); },
+            function () { App.toast('本机已清空，云端同步失败，稍后请手动同步'); });
+          App.refresh();
+        });
     };
   }
 
@@ -731,6 +806,14 @@
       App.toast('红心已默认关闭，可在「我的 → 设置」里重新打开');
     }
   });
+
+  // 后台同步开始、结束或出错时，如果正停在「我的」页就刷新一下状态（重新渲染不会触发存盘，不会循环）
+  if (window.Sync) {
+    Sync.on(function () {
+      var on = document.querySelector('#tabbar button.on');
+      if (on && on.dataset.tab === 'profile') App.refresh();
+    });
+  }
 
   document.addEventListener('keydown', function (e) {
     if (!el('modal').classList.contains('hidden')) {

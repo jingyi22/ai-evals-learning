@@ -21,3 +21,5 @@ jobs:
           done
       - name: 内容与结构校验
         run: node tools/check.js
+      - name: 同步模块单测
+        run: node tools/test-sync.js

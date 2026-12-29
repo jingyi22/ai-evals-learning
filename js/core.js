@@ -172,6 +172,17 @@
 
   function save() {
     try { window.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ }
+    // 同步模块（sync.js）据此安排上传；没连接时它什么都不做
+    if (window.Sync && typeof window.Sync.touch === 'function') window.Sync.touch();
+  }
+
+  // 同步用：整份替换当前进度（合并由调用方负责）。keepSession 为真时保留进行中的课时，
+  // 免得后台合并把「断点续学」的位置冲掉。
+  function replaceState(obj, keepSession) {
+    S = normalize(obj);
+    if (!keepSession) clearSession();
+    rollDaily();
+    save();
   }
 
   /* ---------- 进行中的课时（断点续学，单独存一份，不进进度导出） ---------- */
@@ -585,6 +596,7 @@
     checkAchievements: checkAchievements,
     exportState: exportState,
     importState: importState,
+    replaceState: replaceState,
     resetState: resetState,
     rollDaily: rollDaily
   };
